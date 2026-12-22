@@ -1,0 +1,15 @@
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14.0
+openpyxl>=3.1
+pillow>=10.0
+pyyaml>=6.0
+openai>=1.40
+requests>=2.31
+tqdm>=4.66
+json_repair>=0.30
+colorama>=0.4
+# RL data: MSD volumes (scripts/rl/build_data.py, sources.msd_volumes)
+nibabel>=5.0
+# serving (install on the GPU server; pick the version that supports your models, e.g. Qwen3-VL needs vllm>=0.11)
+# vllm>=0.11.0

@@ -1,0 +1,14 @@
+# Generation settings that follow each benchmark's official protocol.
+m3cot:
+  # official inference/main.py resizes the longer edge to 768 (LANCZOS); models.yaml uses temperature 0.1, 3000 new tokens
+  max_image_edge: 768
+  direct: {temperature: 0.1, max_tokens: 3000}
+  cot: {temperature: 0.1, max_tokens: 3000}
+
+medframeqa:
+  # official eval sends the original frames (up to 3840 px) to API models, which resize server-side.
+  # Local models need a cap so that 5 frames fit the context; it applies to every method alike.
+  # Set null to send originals; report the value in the paper's implementation details.
+  max_image_edge: 1536
+  # temperature 0.0 as in the official script (max_tokens 10000 for API models in the paper)
+  cot: {temperature: 0.0, max_tokens: 8192}

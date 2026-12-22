@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medtrace-research"
+version = "0.1.0"
+description = "MedTrace: Step-Verifiable Data and Reinforcement Learning for Medical Image Reasoning"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://csyifan.github.io/medtrace/"
+Repository = "https://github.com/csyifan/medtrace"
+Models = "https://huggingface.co/collections/lyfcan/medtrace"
+
+[project.optional-dependencies]
+fetch = ["huggingface-hub>=1.0"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.data-files]
+"share/medtrace/configs" = ["configs/*.yaml"]
+
+[tool.setuptools.packages.find]
+include = ["twi*"]

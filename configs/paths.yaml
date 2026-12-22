@@ -1,0 +1,20 @@
+# Server paths. ${VAR:-default} reads an environment variable with a fallback.
+data:
+  # hf download --repo-type dataset APRIL-AIGC/M3CoTBench --local-dir $M3COT_ROOT
+  # expected: M3CoTBench.xlsx, images/<index>.png, (optional) type.xlsx
+  m3cot_root: ${M3COT_ROOT:-/data/M3CoTBench}
+  m3cot_xlsx: M3CoTBench.xlsx
+  m3cot_type_xlsx: type.xlsx
+  # hf download --repo-type dataset SuhaoYu1020/MedFrameQA --local-dir $MEDFRAMEQA_ROOT
+  # expected: data/test-*.parquet (columns question_id, question, options, correct_answer, image_1..image_5, ...)
+  medframeqa_root: ${MEDFRAMEQA_ROOT:-/data/MedFrameQA}
+
+# Official benchmark repositories (used at runtime for official prompts, answer parsing and judges).
+official_repos:
+  m3cot: ${M3COT_REPO:-/code/M3CoTBench}          # git clone https://github.com/juntaoJianggavin/M3CoTBench
+  medframeqa: ${MEDFRAMEQA_REPO:-/code/MedFrameQA} # git clone https://github.com/haojinw0027/MedFrameQA
+
+outputs:
+  runs: ${TWI_RUNS:-runs}
+  eval: ${TWI_EVAL:-eval_results}
+  cache: ${TWI_CACHE:-cache}

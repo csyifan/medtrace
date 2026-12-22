@@ -1,0 +1,171 @@
+# RL with external data only (no M3CoTBench / MedFrameQA item is used for training).
+# Every training image is checked against all benchmark images (perceptual hash) and dropped if it matches.
+
+# training-data sources (set enabled: false to skip one); roots are HF snapshots on the server
+sources:
+  pmc_vqa:     # xmcmic/PMC-VQA: train2.csv (+ images2/ extracted from images2.zip)
+    enabled: true
+    root: ${PMCVQA_ROOT:-/data/PMC-VQA}
+    csv: ${PMCVQA_CSV:-train2.csv}
+    image_dir: ${PMCVQA_IMAGE_DIR:-images2}
+    max_items: 40000
+  omnimedvqa:  # foreverbeliever/OmniMedVQA: QA_information/Open-access/*.json + Images/
+    enabled: true
+    root: ${OMNIMEDVQA_ROOT:-/data/OmniMedVQA}
+    max_items: 30000
+  slake:       # BoKelvin/SLAKE: train.json + imgs/ ; English closed yes/no questions
+    enabled: true
+    root: ${SLAKE_ROOT:-/data/SLAKE}
+    split_file: train.json
+    image_dir: imgs
+  vqa_rad:     # flaviagiammarino/vqa-rad (parquet); closed yes/no questions of the train split
+    enabled: true
+    root: ${VQARAD_ROOT:-/data/vqa-rad}
+    split: train
+  path_vqa:    # flaviagiammarino/path-vqa (parquet); closed yes/no questions of the train split
+    enabled: true
+    root: ${PATHVQA_ROOT:-/data/path-vqa}
+    split: train
+    max_items: 8000
+  msd_volumes: # Medical Segmentation Decathlon (http://medicaldecathlon.com): <root>/<Task>/imagesTr, labelsTr
+    # same-patient multi-slice items with mask-derived per-slice truth (twi/rl/data/volumes.py); needs nibabel
+    enabled: true
+    root: ${MSD_ROOT:-/data/MSD}
+    max_volumes_per_task: 300
+    items_per_volume: 6         # multi-image share
+    tasks:
+      Task01_BrainTumour:   # 4 MRI sequences; labels 1 edema, 2 non-enhancing, 3 enhancing tumour
+        modality: MRI
+        lesion: brain tumour
+        lesion_labels: [1, 2, 3]
+        main_channel: 0
+        channels: [FLAIR, T1-weighted, contrast-enhanced T1-weighted, T2-weighted]
+        templates: [volume_presence, volume_largest, volume_sequence, volume_count]
+      Task03_Liver:         # labels 1 liver, 2 tumour
+        modality: CT
+        lesion: liver tumour
+        lesion_labels: [2]
+        organ_labels: [1, 2]
+        right_sided_labels: [1, 2]   # the liver must lie on the patient's right; other volumes have a bad affine
+        window: [50, 350]     # level, width (HU)
+      Task06_Lung:
+        modality: CT
+        lesion: lung tumour
+        lesion_labels: [1]
+        window: [-600, 1500]
+      Task07_Pancreas:      # labels 1 pancreas, 2 tumour
+        modality: CT
+        lesion: pancreatic tumour
+        lesion_labels: [2]
+        organ_labels: [1, 2]
+        window: [40, 400]
+      Task10_Colon:
+        modality: CT
+        lesion: colon tumour
+        lesion_labels: [1]
+        window: [40, 400]
+
+# synthetic multi-image questions built from labelled OmniMedVQA items of the same source dataset
+compose:
+  enabled: true
+  n_items: 15000             # multi-image share
+  min_images: 2
+  max_images: 5
+  question_types: [Disease Diagnosis, Lesion Grading, Anatomy Identification, Modality Recognition]
+  # which_images (multi-answer), count and pair combine the readings across images
+  templates: [which_image, which_images, mapping, count, pair]
+  seed: 0
+
+# knowledge questions (symptom / cause / treatment / prognosis / function) written by the text-only generator API
+# for labelled OmniMedVQA diagnosis images; the image's label is the truth of the <conclusion> step
+knowledge:
+  enabled: true
+  question_types: [Disease Diagnosis, Lesion Grading]
+  max_labels: 400
+  questions_per_label: 5
+  images_per_question: 2
+  verify: true                # a second call answers each question from the label; disagreement drops it
+  seed: 0
+
+# external OpenAI-compatible APIs. No model id is set by default: export RL_API_MODEL / RL_JUDGE_MODEL and
+# RL_API_KEY. The M3CoTBench evaluation judges (GPT-4o, Llama-3.3-70B, Gemini 2.5 Pro) are refused (twi/rl/api.py).
+api:
+  generator:                  # writes knowledge questions (build_data.py knowledge stage)
+    provider: ${RL_API_PROVIDER:-openai}
+    model: ${RL_API_MODEL:-}
+    base_url: ${RL_API_BASE:-https://api.openai.com/v1}
+    api_key_env: ${RL_API_KEY_ENV:-RL_API_KEY}
+    max_concurrency: 32
+    timeout: 180
+  judge:                      # text-only AGREE / CONTRADICT / UNCLEAR on comparisons matching cannot decide
+    provider: ${RL_JUDGE_PROVIDER:-openai}
+    model: ${RL_JUDGE_MODEL:-}
+    base_url: ${RL_JUDGE_BASE:-https://api.openai.com/v1}
+    api_key_env: ${RL_JUDGE_KEY_ENV:-RL_API_KEY}
+    max_concurrency: 64
+    timeout: 60
+    temperature: 0.0
+
+dedup:
+  phash_max_distance: 6       # Hamming distance on 64-bit pHash; <= this counts as the same image
+  include_halves: true        # also hash the left/right halves of side-by-side benchmark images
+
+# difficulty filtering with the frozen base model (pass rate of k sampled answers in the policy format)
+filter:
+  mode: rollout               # rollout | none
+  k: 8
+  keep_pass_rate: [0.125, 0.75]
+  # also keep items outside the band whose step terms still vary across the k answers (all answers wrong but some
+  # images read right): outcome-only GRPO cannot learn from them, the step-grounded rewards can. The same training
+  # set is used for every variant; at most this fraction of it comes from such items.
+  max_step_only_frac: 0.3
+  workers: 128
+
+# final mix (export stage), applied after the difficulty filter.
+mix:
+  max_per_source:
+    omnimedvqa: 5000
+    pmc_vqa: 8000
+
+# train / validation split: whole image groups go to one side (an item split leaked 80-95% of validation images)
+split:
+  val_ratio: 0.02
+  group_by_image: true
+  group_near_duplicates: true   # also group images whose perceptual hashes differ in <= near_distance bits
+  near_distance: 3
+  # held-out dev set for choosing checkpoints: whole source datasets that training never sees (dev.parquet,
+  # reported by verl as twi_dev_*). It measures transfer to unseen collections, unlike the validation split.
+  holdout:
+    omni_fraction: 0.2          # share of the OmniMedVQA source datasets held out (seeded)
+    msd_case_fraction: 0.15     # unseen MSD patients for same-patient multi-slice dev items
+    datasets: []                # e.g. [MSD/Task06_Lung] to hold out one MSD task as well
+    max_items: 4000
+
+image_max_edge: 1536
+out_dir: ${TWI_RL_DATA:-rl_data}
+seed: 0
+
+# Frozen base model used for difficulty filtering
+verifier:
+  model: qwen3.5-9b           # key in configs/models.yaml (thinking off)
+  base_urls:                  # one URL per replica (this server: 8 replicas on ports 8100-8107)
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8100/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8101/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8102/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8103/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8104/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8105/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8106/v1
+    - http://${TWI_VERIFIER_HOST:-127.0.0.1}:8107/v1
+
+reward:
+  w_format: 0.1
+  w_mod: 0.1
+  w_frame: 0.5
+  w_concl: 0.5
+  w_bind: 0.25
+  w_idx: 0.05
+
+variants:
+  medtrace: {}
+  medtrace_next: {multi_f1: true, short_f1: true}

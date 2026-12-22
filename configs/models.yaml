@@ -1,0 +1,81 @@
+# Every model is reached through an OpenAI-compatible endpoint:
+#   open models -> `vllm serve` (see scripts/launch_vllm.sh).
+# Run `python scripts/check_backend.py --model <name>` once per model before evaluation.
+defaults:
+  base_url: http://localhost:8000/v1
+  api_key: EMPTY
+  api_key_env: null
+  timeout: 900
+  max_retries: 5
+  # choice probabilities are read from first-token top-k logprobs; needs vLLM --max-logprobs >= 20
+  supports_logprobs: true
+  max_top_logprobs: 20
+  # assistant-prefix continuation (vLLM: continue_final_message); set false for APIs that do not support it
+  supports_prefill: true
+  # prefix forced in "direct" mode, e.g. an empty think block that skips reasoning for thinking models
+  direct_prefix: ""
+  direct_chat_template_kwargs: {}
+  default_chat_template_kwargs: {}
+  # merge `reasoning_content` (vLLM --reasoning-parser) back into the text as <think>...</think>
+  merge_reasoning: true
+  image_format: PNG
+  min_choice_mass: 0.3
+  fallback_samples: 8
+
+models:
+  qwen3.5-4b:
+    served_name: Qwen3.5-4B
+    hf_path: ${QWEN35_4B_MODEL_PATH:-Qwen/Qwen3.5-4B}
+    base_url: ${QWEN35_4B_BASE_URL:-http://localhost:8004/v1}
+    default_chat_template_kwargs: {enable_thinking: false}
+    direct_chat_template_kwargs: {enable_thinking: false}
+
+  qwen3.5-9b:
+    served_name: Qwen3.5-9B
+    hf_path: ${QWEN35_MODEL_PATH:-Qwen/Qwen3.5-9B}
+    base_url: ${QWEN35_BASE_URL:-http://localhost:8009/v1}
+    default_chat_template_kwargs: {enable_thinking: false}
+    direct_chat_template_kwargs: {enable_thinking: false}
+
+  # Offline deterministic backend, usable with synthetic benchmark fixtures.
+  mock:
+    type: mock
+
+  # Serve local checkpoints with scripts/rl/export_and_serve.sh (thinking off, as in training).
+  medtrace: &medtrace
+    served_name: ${MEDTRACE_SERVED_NAME:-medtrace}
+    base_url: ${MEDTRACE_BASE_URL:-http://localhost:8013/v1}
+    default_chat_template_kwargs: {enable_thinking: false}
+    direct_chat_template_kwargs: {enable_thinking: false}
+
+  medtrace-next:
+    <<: *medtrace
+    served_name: ${MEDTRACE_NEXT_SERVED_NAME:-medtrace-next}
+    base_url: ${MEDTRACE_NEXT_BASE_URL:-http://localhost:8014/v1}
+
+  # Published Hugging Face checkpoints. Serve one at a time with its model key as served name.
+  medtrace-4b: &medtrace_hf
+    <<: *medtrace
+    served_name: medtrace-4b
+    hf_path: lyfcan/MedTrace-4B
+    base_url: ${MEDTRACE_HF_BASE_URL:-http://127.0.0.1:8013/v1}
+
+  medtrace-9b:
+    <<: *medtrace_hf
+    served_name: medtrace-9b
+    hf_path: lyfcan/MedTrace-9B
+
+  medtrace-next-4b:
+    <<: *medtrace_hf
+    served_name: medtrace-next-4b
+    hf_path: lyfcan/MedTrace-Next-4B
+
+  medtrace-next-9b:
+    <<: *medtrace_hf
+    served_name: medtrace-next-9b
+    hf_path: lyfcan/MedTrace-Next-9B
+
+  # Preserve the served model names of existing deployments.
+  rl-fgrl:
+    <<: *medtrace
+    served_name: rl-fgrl
